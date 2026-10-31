@@ -1,0 +1,31 @@
+# Backend for the teleconsultation platform: NestJS in api/, the Express OTP
+# service in server/ until that flow is ported.
+
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Secrets. Both services hold a MongoDB URI; server/ also holds the SMS gateway
+# key and api/ the admin signing key. None of it belongs in version control.
+.env
+.env.local
+.env.backup-*
+
+# Local MongoDB written by server/scripts/start-mongo.mjs
+server/.mongo-data/
+
+.DS_Store
+*.log
+
+# The Firebase service account. It signs as the whole Firebase project — it can
+# send a push to every handset the app has ever been installed on — so it is
+# treated exactly like .env above. Both spellings, because the key is downloaded
+# from Firebase under a long generated name and gets renamed by hand.
+api/firebase-service-account.json
+firebase-service-account.json
+*-firebase-adminsdk-*.json
+
+# A hand-made copy of api/.env taken before the key split. Same secrets as .env.
+.env.bak-*
+# Deploy bundles are built by scripts/deploy.sh and carry both services' .env.
+*.tar.gz

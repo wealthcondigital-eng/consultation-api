@@ -1,0 +1,40 @@
+{
+  "name": "consultation-nest-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "NestJS API for the teleconsultation platform. MongoDB via Mongoose; serves the Flutter app and the admin console.",
+  "scripts": {
+    "build": "nest build",
+    "start": "node dist/main.js",
+    "dev": "nest start --watch",
+    "seed": "node dist/seed/seed.js",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --require ts-node/register/transpile-only --require tsconfig-paths/register test/*.test.ts",
+    "seed:build": "nest build && node dist/seed/seed.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.1.6",
+    "@nestjs/config": "^4.0.2",
+    "@nestjs/core": "^11.1.6",
+    "@nestjs/jwt": "^11.0.0",
+    "@nestjs/mongoose": "^11.0.3",
+    "@nestjs/platform-express": "^11.1.6",
+    "argon2": "^0.44.0",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.2",
+    "ffmpeg-static": "5.3.0",
+    "firebase-admin": "^14.4.0",
+    "mongoose": "^8.20.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.10",
+    "@nestjs/schematics": "^11.0.8",
+    "@types/express": "^5.0.3",
+    "@types/node": "^22.18.1",
+    "ts-node": "^10.9.2",
+    "tsconfig-paths": "^4.2.0",
+    "typescript": "^5.9.2"
+  }
+}

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+
+# The Firebase service account. It signs as the whole Firebase project — it can
+# send a push to every handset the app has ever been installed on — so it is
+# treated exactly like .env above. Both spellings, because the key is downloaded
+# from Firebase under a long generated name and gets renamed by hand.
+firebase-service-account.json
+*-firebase-adminsdk-*.json

@@ -1,0 +1,28 @@
+{
+  "name": "consultation-api",
+  "version": "1.0.0",
+  "description": "Auth + data API for the teleconsultation app. MongoDB for storage, SMS India Hub for OTP delivery.",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch --env-file=.env src/index.js",
+    "test": "node --test \"test/**/*.test.js\"",
+    "mongo:dev": "node scripts/start-mongo.mjs",
+    "mongo:check": "node scripts/check-mongo.mjs"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.20.1"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^11.2.0"
+  }
+}
