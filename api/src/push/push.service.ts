@@ -8,6 +8,7 @@ import {
 } from 'firebase-admin/app';
 import {
   getMessaging,
+  type Aps,
   type BatchResponse,
 } from 'firebase-admin/messaging';
 import { Model, Types } from 'mongoose';
@@ -63,6 +64,43 @@ export interface AppointmentPush {
   /// The notification row this was sent from, so tapping it can mark it read
   /// rather than leaving an unread badge for something already seen.
   notificationId?: string | null;
+}
+
+/// The `aps` block that rings an iPhone.
+///
+/// Android wakes the app's code with a data message and the app draws a
+/// full-screen call. iOS will not: a silent background push is throttled, and
+/// never delivered at all to an app the user has swiped away — which is most
+/// doctors' phones most of the day. So iOS gets an alert the system draws
+/// itself, time-sensitive so it gets through a Focus mode. Tapping it opens the
+/// app, whose incoming-consultation poll shows the call with Accept on it.
+export function iosCallAps(call: CallPush): Aps {
+  const mode = call.mode === 'audio' ? 'Audio' : 'Video';
+  return {
+    alert: {
+      title: call.callerName,
+      body: call.concern?.trim()
+        ? `${mode} consultation · ${call.concern.trim()}`
+        : `${mode} consultation · tap to answer`,
+    },
+    sound: 'default',
+    'interruption-level': 'time-sensitive',
+  };
+}
+
+/// What replaces the iPhone's call alert once the ring is over, so the tray
+/// does not keep offering a call that can no longer be answered. Passive and
+/// silent: it lands in the tray without lighting the screen.
+export function iosCallEndedAps(reason: CallEndReason): Aps {
+  const body =
+    reason === 'declined'
+      ? 'Consultation request declined.'
+      : 'Missed consultation request — the patient is no longer waiting.';
+  return {
+    alert: { title: 'Consultation request ended', body },
+    'interruption-level': 'passive',
+    'content-available': 1,
+  };
 }
 
 /// What a reviewer decided about a doctor's registration.
@@ -212,15 +250,18 @@ export class PushService implements OnModuleInit {
           priority: 'high',
           ttl: call.ringSeconds * 1000,
         },
+        // Only APNs tokens read this block. See [iosCallAps].
         apns: {
           headers: {
             'apns-priority': '10',
-            'apns-push-type': 'background',
+            'apns-push-type': 'alert',
             'apns-expiration': String(
               Math.floor(Date.now() / 1000) + call.ringSeconds,
             ),
+            // So the call-ended push replaces this alert rather than adding one.
+            'apns-collapse-id': `call-${call.consultationId}`,
           },
-          payload: { aps: { 'content-available': 1 } },
+          payload: { aps: iosCallAps(call) },
         },
       });
 
@@ -427,6 +468,9 @@ export class PushService implements OnModuleInit {
 
     const cursor = this.devices
       .find({
+        // The copy says Google Play, and the build number is Play's. An
+        // iPhone gets its updates from the App Store, on Apple's schedule.
+        platform: { $ne: 'ios' },
         $or: [
           { appBuild: null },
           { appBuild: { $exists: false } },
@@ -516,12 +560,14 @@ export class PushService implements OnModuleInit {
         tokens,
         data: { type: 'call_ended', consultationId, reason },
         android: { priority: 'high', ttl: 60_000 },
+        // Replaces the iPhone's call alert, via the same collapse id.
         apns: {
           headers: {
             'apns-priority': '10',
-            'apns-push-type': 'background',
+            'apns-push-type': 'alert',
+            'apns-collapse-id': `call-${consultationId}`,
           },
-          payload: { aps: { 'content-available': 1 } },
+          payload: { aps: iosCallEndedAps(reason) },
         },
       });
 
