@@ -30,6 +30,7 @@ import {
   type IceServer,
   type SignalInbox,
 } from './signalling.service';
+import { paymentsEnabledFromEnv } from '@/common/payments-enabled';
 import { NotificationsService } from '@/notifications/notifications.service';
 import { PaymentsService } from '@/payments/payments.service';
 import { PushService, type CallEndReason } from '@/push/push.service';
@@ -129,13 +130,17 @@ export class ConsultationsService {
 
   /// Whether a booking has to be paid for before it counts.
   ///
-  /// **Off unless `PAYMENTS_ENABLED=true`** — payments are paused for now
-  /// (2026-10-12). Off, a booking is confirmed the moment it is made: it holds
-  /// its slot for good (`confirmedAt`) and both sides are told straight away,
-  /// the same announcement a verified payment used to trigger. On, a booking
-  /// is a 20-minute hold until `PaymentsService.markConsultationPaid` confirms
-  /// it, as before.
-  static readonly paymentsEnabled = process.env.PAYMENTS_ENABLED === 'true';
+  /// **On unless `PAYMENTS_ENABLED=false`.** On, a booking is a 20-minute hold
+  /// and nobody is told anything until `PaymentsService.markConsultationPaid`
+  /// confirms the money — that is where "Consultation booked" is sent from.
+  /// Off (payments paused), a booking is confirmed the moment it is made: it
+  /// holds its slot for good (`confirmedAt`) and both sides are told at once.
+  ///
+  /// On by default because the app charges by default. This used to be off
+  /// unless the variable said `true`, so an .env that simply lacked the line
+  /// confirmed and announced every booking the instant the slot was held —
+  /// while the app went on to open Razorpay for a booking already "booked".
+  static readonly paymentsEnabled = paymentsEnabledFromEnv();
 
   private readonly logger = new Logger(ConsultationsService.name);
 

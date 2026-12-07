@@ -7,6 +7,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './common/api-exception.filter';
 import type { AppConfiguration } from './common/configuration';
+import { paymentsEnabledFromEnv } from './common/payments-enabled';
 import { validationExceptionFactory } from './common/validation-message';
 
 async function bootstrap() {
@@ -57,7 +58,7 @@ async function bootstrap() {
   logger.log(
     `Razorpay mode: ${razorpay.mode.toUpperCase()} · key ` +
       `${razorpay.keyId ? `${razorpay.keyId.slice(0, 13)}…` : 'NOT SET'} · ` +
-      `payments ${process.env.PAYMENTS_ENABLED === 'true' ? 'ON' : 'OFF'}`,
+      `payments ${paymentsEnabledFromEnv() ? 'ON' : 'OFF'}`,
   );
 }
 

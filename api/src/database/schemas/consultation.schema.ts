@@ -197,7 +197,7 @@ export class Consultation {
   paidAt!: Date | null;
 
   /// When a booking was confirmed **without** payment — set at booking time
-  /// while payments are switched off (`PAYMENTS_ENABLED` not `true`).
+  /// while payments are switched off (`PAYMENTS_ENABLED=false`).
   ///
   /// A booking with this set holds its slot exactly as a paid one does. Its own
   /// field rather than a fake `paidAt`, so a receipt never claims money moved
