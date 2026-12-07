@@ -1,6 +1,9 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
 
+export const UPDATE_MODES = ['flexible', 'immediate'] as const;
+export type UpdateMode = (typeof UPDATE_MODES)[number];
+
 /// One version of the Android app that reached everybody on Play.
 ///
 /// A row per version code, written the first time the release is seen live —
@@ -28,6 +31,13 @@ export class AppRelease {
   /// everybody about a version they already have.
   @Prop({ type: String, enum: ['play', 'manual', 'seed'], required: true })
   source!: 'play' | 'manual' | 'seed';
+
+  /// How the app offers this version. `flexible`: a sheet the user can put
+  /// off with Later. `immediate`: a full-screen gate that blocks the whole
+  /// app until it is updated. Any phone below an immediate release is
+  /// blocked, even when Play is offering it a newer, flexible one.
+  @Prop({ type: String, enum: UPDATE_MODES, default: 'flexible' })
+  updateMode!: UpdateMode;
 
   /// Set by whichever caller claimed the announcement, before it sends. See
   /// `ReleasesService.announce`.

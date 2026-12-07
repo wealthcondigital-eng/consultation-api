@@ -1,5 +1,13 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import {
+  Body,
+  Controller,
+  Get,
+  NotFoundException,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -9,6 +17,10 @@ import {
   Min,
 } from 'class-validator';
 
+import {
+  UPDATE_MODES,
+  type UpdateMode,
+} from '@/database/schemas/app-release.schema';
 import { ReleasesService } from '@/releases/releases.service';
 
 import { AdminJwtGuard, RequiresDecide } from './auth/admin-jwt.guard';
@@ -28,6 +40,23 @@ class AnnounceReleaseDto {
   @IsString()
   @MaxLength(500)
   releaseNotes?: string;
+
+  /// `immediate` blocks the app until it is updated; `flexible`, the
+  /// default, can be put off.
+  @IsOptional()
+  @IsIn(UPDATE_MODES)
+  updateMode?: UpdateMode;
+}
+
+class SetUpdateModeDto {
+  @IsIn(UPDATE_MODES, { message: 'immediate or flexible.' })
+  mode!: UpdateMode;
+
+  /// Which release. Leave out for the newest one.
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  versionCode?: number;
 }
 
 /// Telling users about a new version by hand.
@@ -40,7 +69,8 @@ class AnnounceReleaseDto {
 /// | Method | Path                        |
 /// | ------ | --------------------------- |
 /// | GET    | /admin/app-updates/latest   |
-/// | POST   | /admin/app-updates/announce | {versionCode, versionName, releaseNotes?}
+/// | POST   | /admin/app-updates/announce | {versionCode, versionName, releaseNotes?, updateMode?}
+/// | POST   | /admin/app-updates/mode     | {mode: immediate|flexible, versionCode?}
 @Controller('admin/app-updates')
 @UseGuards(AdminJwtGuard)
 export class AppUpdatesController {
@@ -61,6 +91,7 @@ export class AppUpdatesController {
         releaseNotes: dto.releaseNotes?.trim() ?? '',
       },
       'manual',
+      dto.updateMode,
     );
 
     // Null means it had already gone out — said plainly rather than as an
@@ -68,5 +99,20 @@ export class AppUpdatesController {
     return recipients === null
       ? { announced: false, reason: 'already_announced' }
       : { announced: true, recipients };
+  }
+
+  /// Switches a release between immediate and flexible. Takes effect the next
+  /// time each app checks: on launch, on coming back to it after an hour, or
+  /// at once on an update notification.
+  @Post('mode')
+  @RequiresDecide()
+  async setMode(@Body() dto: SetUpdateModeDto) {
+    const release = await this.releases.setMode(dto.mode, dto.versionCode);
+    if (!release) {
+      throw new NotFoundException(
+        'No such release yet. Announce it first, then set its mode.',
+      );
+    }
+    return { release };
   }
 }

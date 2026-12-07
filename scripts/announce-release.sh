@@ -11,8 +11,10 @@
 #   bash scripts/announce-release.sh 18 1.0.18 "Faster booking
 #   New colours"
 #
-# Arguments: build number (the 18 in 1.0.18+18), version name, and optional
-# "What's new" text, one point per line. Sending the same build twice is
+# Arguments: build number (the 18 in 1.0.18+18), version name, optional
+# "What's new" text, one point per line, and optional update mode:
+# `immediate` blocks the app until it is updated, `flexible` (the default)
+# can be put off. Change it later with scripts/set-update-mode.sh. Sending the same build twice is
 # harmless: the second run answers already_announced and sends nothing.
 set -euo pipefail
 
@@ -22,9 +24,10 @@ KEY="${DEPLOY_KEY:-$HOME/.ssh/consultation_deploy}"
 CODE="${1:?build number, e.g. 18}"
 NAME="${2:?version name, e.g. 1.0.18}"
 NOTES="${3:-}"
+MODE="${4:-flexible}"
 
 # JSON-encoded here so quotes and new lines in the notes survive the trip.
-BODY=$(node -e 'console.log(JSON.stringify({versionCode: Number(process.argv[1]), versionName: process.argv[2], releaseNotes: process.argv[3]}))' "$CODE" "$NAME" "$NOTES")
+BODY=$(node -e 'console.log(JSON.stringify({versionCode: Number(process.argv[1]), versionName: process.argv[2], releaseNotes: process.argv[3], updateMode: process.argv[4]}))' "$CODE" "$NAME" "$NOTES" "$MODE")
 
 # Base64 across the ssh hop, so no quoting in the notes can break the command.
 BODY64=$(printf '%s' "$BODY" | base64 | tr -d '\n')
