@@ -34,6 +34,7 @@ import { paymentsEnabledFromEnv } from '@/common/payments-enabled';
 import { NotificationsService } from '@/notifications/notifications.service';
 import { PaymentsService } from '@/payments/payments.service';
 import { PushService, type CallEndReason } from '@/push/push.service';
+import { feeForMode, hasFeeFilter } from '../common/consultation-fee';
 
 /// One doctor as either side needs to see them mid-consultation. Matches the
 /// `Doctor` entity in the Flutter app, which is what the call screen renders.
@@ -466,6 +467,16 @@ export class ConsultationsService {
     }
 
     refuseOwnDoctorProfile(user, doctor);
+
+    // No valid fee, no booking — even with payments paused, when nothing else
+    // would stop a consultation priced at ₹0 being agreed to.
+    if (this.feeFor(doctor, dto.mode) === null) {
+      throw new BadRequestException({
+        code: 'fee_not_set',
+        message:
+          'This doctor has not set a consultation fee yet. Please choose another doctor.',
+      });
+    }
 
     // The doctor's diary, not the patient's. Two patients tapping the same slot
     // seconds apart both saw it free on the strip, and the second one has to be
@@ -1129,6 +1140,9 @@ export class ConsultationsService {
         ...(consultation.speciality
           ? { specialty: consultation.speciality }
           : {}),
+        // Only doctors with a price for this kind of call: one who has not
+        // set a fee (or holds a stored 0) is not offered work.
+        ...hasFeeFilter(consultation.mode),
       })
       .exec();
 
@@ -1281,10 +1295,7 @@ export class ConsultationsService {
   }
 
   private feeFor(doctor: DoctorDoc, mode: ConsultationMode): number | null {
-    const video = doctor.fees?.video ?? null;
-    const audio = doctor.fees?.audio ?? null;
-
-    return mode === 'audio' ? (audio ?? video) : video;
+    return feeForMode(doctor.fees, mode);
   }
 
   /// The patient's name as the doctor will see it.
@@ -1407,8 +1418,10 @@ export function toDoctorJson(
   doctor: DoctorDoc,
   reachable?: Set<string>,
 ): ConsultationDoctorJson {
-  const video = doctor.fees?.video ?? 0;
-  const audio = doctor.fees?.audio ?? null;
+  // Valid fees only. An audio-only doctor shows their audio price as the
+  // headline rather than ₹0.
+  const audio = feeForMode({ audio: doctor.fees?.audio }, 'audio');
+  const video = feeForMode(doctor.fees, 'video') ?? audio ?? 0;
 
   return {
     id: doctor.id as string,

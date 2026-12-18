@@ -229,10 +229,12 @@ export class DoctorRating {
 /// different things to whoever bills against them.
 @Schema({ _id: false })
 export class ConsultationFees {
-  @Prop({ type: Number, default: null, min: 0, max: 100000 })
+  // `min: 1`, not 0: zero is not a fee — see `common/consultation-fee.ts`.
+  // The last line of defence behind the DTO, for any write that skips it.
+  @Prop({ type: Number, default: null, min: 1, max: 100000 })
   video!: number | null;
 
-  @Prop({ type: Number, default: null, min: 0, max: 100000 })
+  @Prop({ type: Number, default: null, min: 1, max: 100000 })
   audio!: number | null;
 }
 

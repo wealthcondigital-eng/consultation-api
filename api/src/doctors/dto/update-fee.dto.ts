@@ -1,15 +1,11 @@
 import { IsInt, Max, Min, ValidateIf } from 'class-validator';
 
+import { MAX_FEE, MIN_FEE } from '../../common/consultation-fee';
+
 /// `PATCH /doctors/me/fee` — what a consultation costs.
 
-/// The platform's ceiling, and its floor.
-///
-/// The floor is **1**, not 0. A zero-rupee consultation would go through a
-/// payment flow that has no zero case, and "free" is a platform decision with
-/// billing consequences rather than something a doctor sets in a text field.
-/// The app's `ManagePracticeSetup` refuses the same value, so the two agree.
-const MIN_FEE = 1;
-const MAX_FEE = 100000;
+/// The floor is **1**, not 0 — see `common/consultation-fee.ts`. The app's
+/// `ManagePracticeSetup` refuses the same value, so the two agree.
 
 /// Both optional, and at least one required.
 ///

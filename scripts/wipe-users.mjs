@@ -1,54 +1,44 @@
-// One-off: empty the app-user side of the database so sign-up starts clean.
+// Empty every app-user record so the platform starts clean.
 //
-// Deletes every person who has ever verified a phone number, together with
-// everything that hangs off their `_id`. Deliberately leaves the administrator
-// roster alone — those accounts carry password hashes, they are not created by
-// the OTP flow, and dropping them locks you out of the admin panel.
+// Deletes every person who has ever verified a phone number — patients,
+// doctors (including the Play-review demo doctor), their consultations,
+// payments, notifications, device tokens, reports, certificates, photos and
+// call recordings. The files live in GridFS inside this database
+// (`doctor_documents.*`, `recordings.*`), so emptying those collections is
+// what deletes the files themselves.
 //
-//   WIPED  users, patients, doctors, consultations,
-//          doctor_bank_accounts, verification_events, otprequests
-//   KEPT   admin_users, admin_otp_requests
+// Deliberately KEPT — they are not app users, and losing them breaks things:
 //
-// Empties the collections; does not drop them. The distinction matters: a drop
-// takes the indexes with it, and the unique index on `users.phone` is what makes
-// OTP verify idempotent. A returning caller would start minting a second
-// identity document per sign-in with that index gone.
+//   admin_users         the admin console roster (password hashes); dropping
+//                       it locks everyone out of the admin panel
+//   admin_otp_requests  the console's own sign-in codes
+//   app_releases        the release list and immediate/flexible update modes
 //
-// Must run from a machine Atlas allows. Only the production VM is on the access
-// list, so in practice that means on the server, from the directory holding that
-// service's .env and node_modules:
+// Everything else in the database is emptied, including collections added
+// after this script was written: "everything but the keep list" is the rule,
+// so a new user-linked collection cannot be skipped in silence. The dry run
+// names every collection and its count before anything is touched.
 //
-//   cd /path/to/consultation_api/api
-//   node ../scripts/wipe-users.mjs          # dry run — counts only, deletes nothing
+// Empties the collections; does not drop them. A drop takes the indexes with
+// it, and the unique index on `users.phone` is what makes OTP verify
+// idempotent — without it a returning caller mints a second identity per
+// sign-in.
+//
+// Must run from a machine Atlas allows — in practice the production VM, from
+// the directory holding the API's .env and node_modules:
+//
+//   cd /srv/consultation/api
+//   node ../scripts/wipe-users.mjs          # dry run — counts only
 //   node ../scripts/wipe-users.mjs --yes    # actually delete
 //
 // There is no undo. The dry run is the default for that reason.
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
-// The driver is resolved from the *working* directory, not from beside this
-// file. `scripts/` has no node_modules of its own, so a bare `import` would
-// look next to the script rather than next to the .env it is being pointed at,
-// and the run would die on the import before it ever read a URI.
+// Resolved from the working directory: `scripts/` has no node_modules.
 const { MongoClient } = createRequire(`${process.cwd()}/`)('mongodb');
 
-// Order is not load-bearing — nothing here is transactional and the whole set
-// goes — but it reads child-before-parent so a half-finished run (a dropped
-// connection, a Ctrl-C) leaves orphans pointing up rather than dangling refs
-// pointing down at rows that are already gone.
-const WIPE = [
-  'verification_events',
-  'doctor_bank_accounts',
-  'consultations',
-  'doctors',
-  'patients',
-  'otprequests',
-  'users',
-];
-
-// Not merely "not wiped" — actively protected. Listed so the audit below can
-// tell a collection we chose to keep from one nobody has considered yet.
-const KEEP = ['admin_users', 'admin_otp_requests'];
+const KEEP = ['admin_users', 'admin_otp_requests', 'app_releases'];
 
 const confirmed = process.argv.includes('--yes');
 
@@ -63,34 +53,23 @@ await client.connect();
 
 try {
   const db = client.db();
-  const present = (await db.listCollections().toArray()).map((c) => c.name);
+  const present = (await db.listCollections({ type: 'collection' }).toArray())
+    .map((c) => c.name)
+    .filter((name) => !name.startsWith('system.'))
+    .sort();
 
   console.log(`database: ${db.databaseName}`);
   console.log(confirmed ? 'mode:     DELETE\n' : 'mode:     dry run (pass --yes to delete)\n');
 
-  // A collection added to the app after this script was written would otherwise
-  // be skipped in silence — and if it references a user, silence is the wrong
-  // answer. Name it and let the operator decide.
-  const unknown = present.filter((n) => !WIPE.includes(n) && !KEEP.includes(n));
-  if (unknown.length) {
-    console.log('NOT in either list — check whether these reference a user:');
-    for (const name of unknown) {
-      console.log(`  ${name.padEnd(22)} ${await db.collection(name).countDocuments()}`);
-    }
-    console.log();
-  }
+  const wipe = present.filter((name) => !KEEP.includes(name));
 
   let total = 0;
-  for (const name of WIPE) {
-    if (!present.includes(name)) {
-      console.log(`  ${name.padEnd(22)} — absent, skipped`);
-      continue;
-    }
+  for (const name of wipe) {
     const collection = db.collection(name);
     const before = await collection.countDocuments();
 
     if (!confirmed) {
-      console.log(`  ${name.padEnd(22)} ${before} would be deleted`);
+      console.log(`  ${name.padEnd(28)} ${before} would be deleted`);
       total += before;
       continue;
     }
@@ -98,14 +77,14 @@ try {
     // deleteMany, not drop: see the note on indexes at the top.
     const { deletedCount } = await collection.deleteMany({});
     const after = await collection.countDocuments();
-    console.log(`  ${name.padEnd(22)} ${deletedCount} deleted, ${after} remaining`);
+    console.log(`  ${name.padEnd(28)} ${deletedCount} deleted, ${after} remaining`);
     total += deletedCount;
   }
 
-  console.log(`\nkept:`);
+  console.log('\nkept:');
   for (const name of KEEP) {
     const count = present.includes(name) ? await db.collection(name).countDocuments() : 0;
-    console.log(`  ${name.padEnd(22)} ${count} untouched`);
+    console.log(`  ${name.padEnd(28)} ${count} untouched`);
   }
 
   console.log(

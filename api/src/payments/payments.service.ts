@@ -25,6 +25,7 @@ import { refuseOwnDoctorProfile } from '@/consultations/own-doctor-profile';
 import type { CreateOrderDto } from './dto/create-order.dto';
 import type { VerifyPaymentDto } from './dto/verify-payment.dto';
 import { RazorpayClient } from './razorpay.client';
+import { feeForMode } from '../common/consultation-fee';
 
 /// What the app is told about a fee, before and after an order exists.
 export interface QuoteJson {
@@ -549,14 +550,12 @@ export class PaymentsService {
 
   /// The doctor's fee plus the platform's, in whole rupees.
   private priceFor(doctor: DoctorDoc, mode: ConsultationMode): QuoteJson {
-    const video = doctor.fees?.video ?? null;
-    const audio = doctor.fees?.audio ?? null;
-
     // Audio falls back to the video fee, matching `Doctor.feeFor` in the app —
-    // a doctor who set one price meant it for both.
-    const consultationFee = mode === 'audio' ? (audio ?? video) : video;
+    // a doctor who set one price meant it for both. A stored 0 counts as no
+    // fee: otherwise the patient would pay the platform fee alone.
+    const consultationFee = feeForMode(doctor.fees, mode);
 
-    if (consultationFee === null || consultationFee === undefined) {
+    if (consultationFee === null) {
       throw new BadRequestException({
         code: 'fee_not_set',
         message:

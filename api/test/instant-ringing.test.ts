@@ -93,7 +93,11 @@ function user(role: 'patient' | 'doctor'): CurrentAppUser {
 /// An approved, Online doctor last heard from [lastSeenAgoMs] ago.
 async function doctor(
   lastSeenAgoMs: number,
-  options: { hasDevice?: boolean; isOnline?: boolean } = {},
+  options: {
+    hasDevice?: boolean;
+    isOnline?: boolean;
+    fees?: { video: number | null; audio: number | null };
+  } = {},
 ) {
   const account = user('doctor');
   const record = await doctors.create({
@@ -101,6 +105,7 @@ async function doctor(
     fullName: 'Asha Rao',
     specialty: 'Cardiology',
     verification: { status: 'approved' },
+    fees: options.fees ?? { video: 500, audio: 300 },
     availability: {
       isOnline: options.isOnline ?? true,
       lastSeenAt: new Date(Date.now() - lastSeenAgoMs),
@@ -163,6 +168,15 @@ describe('matching', () => {
     assert.equal(consultation.status, 'ringing');
     assert.equal(push.calls.length, 1);
     assert.equal(push.calls[0].userId, account.id);
+  });
+
+  it('never rings a doctor who has not set a fee', async () => {
+    await doctor(10_000, { fees: { video: null, audio: null } });
+
+    const consultation = await requestFrom(user('patient'));
+
+    assert.equal(consultation.status, 'searching');
+    assert.equal(push.calls.length, 0);
   });
 
   it('rings an Online doctor whose app was killed, by push', async () => {

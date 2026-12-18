@@ -53,6 +53,7 @@ import { uniqueTrimmed } from './doctor-practice.service';
 import type { SetPresenceDto } from './dto/set-presence.dto';
 import type { SubmitApplicationDto } from './dto/submit-application.dto';
 import type { UpdateFeeDto } from './dto/update-fee.dto';
+import { hasFeeFilter } from '../common/consultation-fee';
 
 /// One bookable start time, as `ApiScheduleRemoteDataSource._slotFrom` reads it.
 export interface DoctorScheduleSlotJson {
@@ -860,6 +861,10 @@ export class DoctorsService {
   async directory(query: DirectoryQuery): Promise<ConsultationDoctorJson[]> {
     const filter: Record<string, unknown> = {
       'verification.status': 'approved',
+      // Bookable only: a doctor with no valid fee cannot be paid for, so they
+      // are not listed until they set one. `$and` because search adds its own
+      // `$or` below.
+      $and: [hasFeeFilter()],
     };
 
     if (query.speciality) filter.specialty = query.speciality;
