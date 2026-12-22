@@ -14,6 +14,8 @@ import {
   type CurrentAppUser,
 } from '@/common/auth/app-jwt.guard';
 
+import { IntegrityCheck } from '@/integrity/integrity.interceptor';
+
 import { ConsultationsService } from './consultations.service';
 import { PostSignalDto } from './dto/post-signal.dto';
 import { RateConsultationDto } from './dto/rate-consultation.dto';
@@ -63,6 +65,7 @@ export class ConsultationsController {
   /// the screen polls, and a request that hangs for three minutes on a socket
   /// is a request that dies with the connection.
   @Post('instant')
+  @IntegrityCheck('booking_instant')
   async request(
     @AppUser() user: CurrentAppUser,
     @Body() dto: RequestConsultationDto,
@@ -81,6 +84,7 @@ export class ConsultationsController {
   /// confirmation screen that persisted nothing, so a patient who booked an
   /// appointment had a screenshot and the doctor had no idea.
   @Post('schedule')
+  @IntegrityCheck('booking_schedule')
   async schedule(
     @AppUser() user: CurrentAppUser,
     @Body() dto: ScheduleConsultationDto,

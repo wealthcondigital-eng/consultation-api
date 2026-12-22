@@ -13,6 +13,7 @@ import { PaymentsModule } from './payments/payments.module';
 import { RecordingsModule } from './recordings/recordings.module';
 import { configuration, type AppConfiguration } from './common/configuration';
 import { HealthController } from './health.controller';
+import { IntegrityModule } from './integrity/integrity.module';
 
 @Module({
   imports: [
@@ -34,6 +35,8 @@ import { HealthController } from './health.controller';
         serverSelectionTimeoutMS: 10_000,
       }),
     }),
+    // Play Integrity, recorded on booking and payment. Global, so first.
+    IntegrityModule,
     AdminModule,
     // The two app-facing modules. They authenticate under the app's own
     // session secret rather than the admin one, so neither token opens the

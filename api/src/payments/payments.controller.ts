@@ -23,6 +23,8 @@ import {
   type ConsultationMode,
 } from '@/database/schemas/consultation.schema';
 
+import { IntegrityCheck } from '@/integrity/integrity.interceptor';
+
 import { CreateOrderDto } from './dto/create-order.dto';
 import { VerifyPaymentDto } from './dto/verify-payment.dto';
 import { PaymentsService } from './payments.service';
@@ -88,6 +90,7 @@ export class PaymentsController {
   /// figure the handset passes to the SDK.
   @Post('order')
   @UseGuards(AppJwtGuard)
+  @IntegrityCheck('payment_order')
   async order(@AppUser() user: CurrentAppUser, @Body() dto: CreateOrderDto) {
     const order = await this.payments.createOrder(user, dto);
     return { order };
@@ -99,6 +102,7 @@ export class PaymentsController {
   /// client can say anything.
   @Post('verify')
   @UseGuards(AppJwtGuard)
+  @IntegrityCheck('payment_verify')
   async verify(@AppUser() user: CurrentAppUser, @Body() dto: VerifyPaymentDto) {
     const payment = await this.payments.verify(user, dto);
     return { payment };

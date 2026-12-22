@@ -1,9 +1,11 @@
 import { Router } from 'express';
+import mongoose from 'mongoose';
 
 import { ApiError } from '../errors.js';
 import { requireAuth } from '../middleware/require-auth.js';
 import { getStore } from '../store/index.js';
 import { normalisePhone } from '../services/phone.js';
+import { integrityCheck } from '../services/play-integrity.js';
 import { requestOtp, verifyOtp } from '../services/otp-service.js';
 import {
   accessTokenLifetimeSeconds,
@@ -21,8 +23,11 @@ export const authRouter = Router();
 // The response deliberately says nothing about whether the number is already
 // registered: that would turn this endpoint into a way to test which numbers
 // have accounts.
-authRouter.post('/otp/request', async (req, res) => {
+// Play Integrity is recorded on both login steps (log only, see
+// services/play-integrity.js); the request step is the one SMS abuse would hit.
+authRouter.post('/otp/request', integrityCheck('otp_request'), async (req, res) => {
   const phone = normalisePhone(req.body?.phone);
+  res.locals.integrityPhone = phone;
   const result = await requestOtp(phone);
 
   res.status(202).json(result);
@@ -30,7 +35,7 @@ authRouter.post('/otp/request', async (req, res) => {
 
 // POST /auth/otp/verify  { verificationId, code, role? }
 // -> { token, expiresInSeconds, user, isNewUser }
-authRouter.post('/otp/verify', async (req, res) => {
+authRouter.post('/otp/verify', integrityCheck('login'), async (req, res) => {
   const { verificationId, code, role } = req.body ?? {};
 
   if (typeof verificationId !== 'string' || !verificationId) {
@@ -48,6 +53,7 @@ authRouter.post('/otp/verify', async (req, res) => {
   // comes back from the stored request rather than the request body, so the
   // account created below is the one the code was actually sent to.
   const phone = await verifyOtp(verificationId, code);
+  res.locals.integrityPhone = phone;
 
   const users = getStore().users;
   const existing = await users.findByPhone(phone);
@@ -63,6 +69,7 @@ authRouter.post('/otp/verify', async (req, res) => {
     }));
 
   const signedIn = await users.recordLogin(user.id);
+  if (mongoose.isValidObjectId(signedIn.id)) res.locals.integrityUserId = signedIn.id;
 
   res.json({
     token: issueAccessToken(signedIn),
