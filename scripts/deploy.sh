@@ -82,6 +82,23 @@ fi
 node -e "console.log('    key is for project', require('./firebase-service-account.json').project_id)"
 REMOTE
 
+echo "==> play integrity credential"
+# The login service (consultation-auth) records Play Integrity verdicts too and
+# needs a Google key to decode them. It reuses the Firebase key the API already
+# has: the Firebase project is the Cloud project linked in Play Console. Same
+# idempotent shape as the push credential above.
+ssh_ 'bash -s' <<'REMOTE'
+set -euo pipefail
+env_file=/srv/consultation/server/.env
+if grep -q '^PLAY_INTEGRITY_SERVICE_ACCOUNT=' "$env_file"; then
+  echo "    server/.env already points at a credential"
+else
+  printf '\n# Added by scripts/deploy.sh: Play Integrity decode key (see api/src/integrity)\nPLAY_INTEGRITY_SERVICE_ACCOUNT=/srv/consultation/api/firebase-service-account.json\n' >> "$env_file"
+  pm2 restart consultation-auth --update-env >/dev/null
+  echo "    PLAY_INTEGRITY_SERVICE_ACCOUNT added; restarted consultation-auth"
+fi
+REMOTE
+
 echo "==> nginx upload ceiling"
 # A certificate may be up to 10 MB (DocumentStorageService.maxBytes) but nginx
 # defaults to 1 MB and answers a larger upload with a 413 that never reaches
