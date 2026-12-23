@@ -9,6 +9,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
+import { encryptNullable, encryptText } from '@/common/crypto/data-cipher';
 import type { CurrentAppUser } from '@/common/auth/app-jwt.guard';
 import {
   ConsultationsService,
@@ -1257,12 +1258,17 @@ export class DoctorsService {
       .findOneAndUpdate(
         { doctorId: doctor._id },
         {
+          // Encrypted at rest; see `data-cipher.ts`.
           $set: {
-            bankName: dto.bankAccount.bankName.trim(),
-            accountHolderName: dto.bankAccount.accountHolderName.trim(),
-            accountNumber: dto.bankAccount.accountNumber.trim(),
-            routingCode: dto.bankAccount.routingCode.trim().toUpperCase(),
-            upiId: upi ? upi : null,
+            bankName: encryptText(dto.bankAccount.bankName.trim()),
+            accountHolderName: encryptText(
+              dto.bankAccount.accountHolderName.trim(),
+            ),
+            accountNumber: encryptText(dto.bankAccount.accountNumber.trim()),
+            routingCode: encryptText(
+              dto.bankAccount.routingCode.trim().toUpperCase(),
+            ),
+            upiId: encryptNullable(upi ? upi : null),
           },
         },
         { upsert: true },

@@ -21,7 +21,9 @@ export class DoctorBankAccount {
   @Prop({ required: true, trim: true })
   accountNumber!: string;
 
-  @Prop({ required: true, trim: true, uppercase: true })
+  // Not `uppercase`: the value is ciphertext (see `data-cipher.ts`), which
+  // the service upper-cases before encrypting.
+  @Prop({ required: true, trim: true })
   routingCode!: string;
 
   @Prop({ type: String, default: null, trim: true })

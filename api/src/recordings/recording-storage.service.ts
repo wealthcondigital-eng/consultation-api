@@ -4,6 +4,12 @@ import { Connection, mongo, Types } from 'mongoose';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 
+import {
+  isMediaSeal,
+  mediaCipher,
+  newMediaSeal,
+} from '@/common/crypto/data-cipher';
+
 /// The bytes behind call recordings: the GridFS bucket `recordings`.
 ///
 /// Its own bucket rather than a folder in `doctor_documents`, so a recording —
@@ -46,11 +52,18 @@ export class RecordingStorageService {
   /// than none.
   async storePart(recordingId: string, index: number, bytes: Buffer): Promise<void> {
     const name = RecordingStorageService.partName(recordingId, index);
+    // Every byte of a recording is encrypted before it is stored, parts
+    // included; see `data-cipher.ts`.
+    const seal = newMediaSeal();
     const upload = this.bucket().openUploadStream(name, {
-      metadata: { recordingId, index },
+      metadata: { recordingId, index, ...(seal ? { seal } : {}) },
     });
 
-    await pipeline(Readable.from([bytes]), upload);
+    if (seal) {
+      await pipeline(Readable.from([bytes]), mediaCipher(seal), upload);
+    } else {
+      await pipeline(Readable.from([bytes]), upload);
+    }
 
     const stale = await this.bucket()
       .find({ filename: name, _id: { $ne: upload.id } })
@@ -81,14 +94,27 @@ export class RecordingStorageService {
     mimeType: string,
   ): Promise<{ id: string; length: number }> {
     const bucket = this.bucket();
+    const seal = newMediaSeal();
     const upload = bucket.openUploadStream(recordingId, {
       contentType: mimeType,
-      metadata: { recordingId, mimeType },
+      metadata: { recordingId, mimeType, ...(seal ? { seal } : {}) },
     });
 
-    await pipeline(async function* () {
-      for (const part of parts) yield* bucket.openDownloadStream(part._id);
-    }, upload);
+    // Each part is decrypted under its own seal and the whole re-encrypted
+    // under the joined file's, so a range request needs only one.
+    const source = async function* () {
+      for (const part of parts) {
+        const raw = bucket.openDownloadStream(part._id);
+        const partSeal: unknown = part.metadata?.seal;
+        yield* isMediaSeal(partSeal) ? raw.pipe(mediaCipher(partSeal)) : raw;
+      }
+    };
+
+    if (seal) {
+      await pipeline(source, mediaCipher(seal), upload);
+    } else {
+      await pipeline(source, upload);
+    }
 
     const [file] = await bucket.find({ _id: upload.id }).toArray();
     return { id: String(upload.id), length: file?.length ?? 0 };
@@ -107,11 +133,18 @@ export class RecordingStorageService {
     if (!file) return null;
 
     // GridFS's `end` is exclusive.
-    const stream = this.bucket().openDownloadStream(
+    const raw = this.bucket().openDownloadStream(
       id,
       range ? { start: range.start, end: range.end + 1 } : undefined,
     );
-    return { stream, length: file.length };
+
+    // CTR decrypts from any offset, which is what lets the player seek.
+    const seal: unknown = file.metadata?.seal;
+    if (!isMediaSeal(seal)) return { stream: raw, length: file.length };
+
+    const decipher = mediaCipher(seal, range?.start ?? 0);
+    raw.on('error', (error: Error) => decipher.destroy(error));
+    return { stream: raw.pipe(decipher), length: file.length };
   }
 
   /// Removes every part of a recording, leaving the joined file.

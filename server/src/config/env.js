@@ -109,5 +109,8 @@ export const config = {
     resendCooldownSeconds: number('OTP_RESEND_COOLDOWN_SECONDS', 30),
     maxSendsPerWindow: number('OTP_MAX_SENDS_PER_WINDOW', 5),
     sendWindowMinutes: number('OTP_SEND_WINDOW_MINUTES', 60),
+    /// Per device (IP address), per 15 minutes, across all numbers.
+    ipRequestsPerWindow: number('OTP_IP_REQUESTS_PER_WINDOW', 20),
+    ipVerifiesPerWindow: number('OTP_IP_VERIFIES_PER_WINDOW', 40),
   },
 };

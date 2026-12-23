@@ -3,6 +3,8 @@ import { InjectConnection } from '@nestjs/mongoose';
 import { Connection, mongo } from 'mongoose';
 import { Readable } from 'node:stream';
 
+import { isFileSeal, openSealStream, sealFile, type FileSeal } from '@/common/crypto/data-cipher';
+
 /// The store behind a doctor's uploaded documents.
 ///
 /// GridFS rather than a bucket, and that is a deliberate stop-gap: `DOCUMENTS_BUCKET`
@@ -160,13 +162,27 @@ export class DocumentStorageService {
 
     const key = DocumentStorageService.keyFor(ownerId, fileName, folder);
 
+    // Encrypted before it reaches the database, so a dump or a leaked
+    // connection string does not hand over certificates, reports or photos.
+    // The seal (IV and tag) sits in the file's metadata; see `data-cipher.ts`.
+    const sealed = sealFile(bytes);
+
     await new Promise<void>((resolve, reject) => {
       const upload = this.bucket().openUploadStream(key, {
         contentType: mimeType,
-        metadata: { ownerId, fileName, mimeType, uploadedAt: new Date() },
+        metadata: {
+          ownerId,
+          fileName,
+          mimeType,
+          uploadedAt: new Date(),
+          ...(sealed ? { seal: sealed.seal } : {}),
+        },
       });
 
-      Readable.from(bytes).pipe(upload).on('error', reject).on('finish', () => resolve());
+      Readable.from(sealed?.bytes ?? bytes)
+        .pipe(upload)
+        .on('error', reject)
+        .on('finish', () => resolve());
     });
 
     this.logger.log(`stored ${key} (${bytes.byteLength} bytes, ${mimeType})`);
@@ -205,8 +221,13 @@ export class DocumentStorageService {
     const file = await this.newest(key);
     if (!file) return null;
 
+    const raw = this.bucket().openDownloadStream(file._id);
+    const seal: unknown = file.metadata?.seal;
+
     return {
-      stream: this.bucket().openDownloadStream(file._id),
+      // Decrypted on the way out. Files stored before encryption have no seal
+      // and are read as they are.
+      stream: isFileSeal(seal) ? decryptStream(raw, seal) : raw,
       fileName: (file.metadata?.fileName as string | undefined) ?? lastSegment(key),
       mimeType: file.contentType ?? 'application/octet-stream',
       sizeBytes: file.length,
@@ -353,4 +374,12 @@ function safeFileName(value: string): string {
 
 function lastSegment(value: string): string {
   return value.split(/[\/]/).pop() ?? value;
+}
+
+/// [raw] decrypted. A read or decryption error, including a file altered in
+/// storage, ends the returned stream with that error.
+function decryptStream(raw: NodeJS.ReadableStream, seal: FileSeal): NodeJS.ReadableStream {
+  const decipher = openSealStream(seal);
+  raw.on('error', (error: Error) => decipher.destroy(error));
+  return raw.pipe(decipher);
 }

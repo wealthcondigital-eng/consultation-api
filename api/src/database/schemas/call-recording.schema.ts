@@ -103,9 +103,16 @@ export class CallRecording {
   })
   transcriptSegments!: TranscriptSegment[];
 
-  /// What Whisper detected — calls are Hindi, English or both.
+  /// The language Whisper heard spoken — Hindi, English, Telugu… The
+  /// transcript itself is always English: see `transcriptInEnglish`.
   @Prop({ type: String, default: null })
   transcriptLanguage!: string | null;
+
+  /// True once the transcript was made in English (Whisper's translate
+  /// task), whatever was spoken. Transcripts from before that was the rule
+  /// are false here, and `TranscriptWorker` redoes them once.
+  @Prop({ type: Boolean, default: false })
+  transcriptInEnglish!: boolean;
 
   @Prop({ type: Number, default: 0 })
   transcriptAttempts!: number;

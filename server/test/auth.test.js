@@ -31,6 +31,10 @@ process.env.OTP_MAX_ATTEMPTS = '3';
 // rate-limit tests set their own values.
 process.env.OTP_RESEND_COOLDOWN_SECONDS = '0';
 process.env.OTP_MAX_SENDS_PER_WINDOW = '100';
+// Every request here comes from one address; the per-device cap has its own
+// test in rate-limit.test.js.
+process.env.OTP_IP_REQUESTS_PER_WINDOW = '10000';
+process.env.OTP_IP_VERIFIES_PER_WINDOW = '10000';
 // The Play-review login: a fixed code, never texted.
 process.env.OTP_REVIEW_ACCOUNTS = '+911234567890:4821';
 

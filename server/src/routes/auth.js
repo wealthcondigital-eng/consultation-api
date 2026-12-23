@@ -2,6 +2,8 @@ import { Router } from 'express';
 import mongoose from 'mongoose';
 
 import { ApiError } from '../errors.js';
+import { config } from '../config/env.js';
+import { rateLimit } from '../middleware/rate-limit.js';
 import { requireAuth } from '../middleware/require-auth.js';
 import { getStore } from '../store/index.js';
 import { normalisePhone } from '../services/phone.js';
@@ -17,6 +19,20 @@ export const authRouter = Router();
 /// Express 5 forwards a rejected promise to the error handler on its own, so
 /// the handlers below are plain `async` with no try/catch of their own.
 
+// Per device, on top of the per-number limits in the OTP service: one machine
+// cannot walk through numbers texting strangers, or guess codes across many
+// verification ids. Generous enough for a reviewer signing in all afternoon.
+const otpRequestLimit = rateLimit({
+  name: 'otp_request',
+  max: config.otp.ipRequestsPerWindow,
+  windowMs: 15 * 60_000,
+});
+const otpVerifyLimit = rateLimit({
+  name: 'otp_verify',
+  max: config.otp.ipVerifiesPerWindow,
+  windowMs: 15 * 60_000,
+});
+
 // POST /auth/otp/request  { phone: "+919876543210" }
 // -> { verificationId, expiresAt, resendAfterSeconds }
 //
@@ -25,7 +41,7 @@ export const authRouter = Router();
 // have accounts.
 // Play Integrity is recorded on both login steps (log only, see
 // services/play-integrity.js); the request step is the one SMS abuse would hit.
-authRouter.post('/otp/request', integrityCheck('otp_request'), async (req, res) => {
+authRouter.post('/otp/request', otpRequestLimit, integrityCheck('otp_request'), async (req, res) => {
   const phone = normalisePhone(req.body?.phone);
   res.locals.integrityPhone = phone;
   const result = await requestOtp(phone);
@@ -35,7 +51,7 @@ authRouter.post('/otp/request', integrityCheck('otp_request'), async (req, res) 
 
 // POST /auth/otp/verify  { verificationId, code, role? }
 // -> { token, expiresInSeconds, user, isNewUser }
-authRouter.post('/otp/verify', integrityCheck('login'), async (req, res) => {
+authRouter.post('/otp/verify', otpVerifyLimit, integrityCheck('login'), async (req, res) => {
   const { verificationId, code, role } = req.body ?? {};
 
   if (typeof verificationId !== 'string' || !verificationId) {

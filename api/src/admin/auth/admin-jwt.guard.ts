@@ -80,6 +80,8 @@ export class AdminJwtGuard implements CanActivate {
     try {
       claims = await this.jwt.verifyAsync<AdminTokenClaims>(token, {
         audience: this.config.get('adminJwt.audience', { infer: true }),
+        // Pinned, so a token cannot choose how it is checked.
+        algorithms: ['HS256'],
       });
     } catch {
       throw new UnauthorizedException({

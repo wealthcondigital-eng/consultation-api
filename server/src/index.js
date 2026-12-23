@@ -8,8 +8,10 @@ async function main() {
   // than a server that has not finished starting. On `memory` it is instant.
   const closeStore = await initStore();
 
-  const server = createApp().listen(config.port, '0.0.0.0', () => {
-    console.log(`[api] listening on http://0.0.0.0:${config.port}`);
+  // Loopback in production (`HOST=127.0.0.1`): only nginx should reach it.
+  const host = process.env.HOST?.trim() || '0.0.0.0';
+  const server = createApp().listen(config.port, host, () => {
+    console.log(`[api] listening on http://${host}:${config.port}`);
     if (config.sms.dryRun) {
       console.log('[api] SMS_DRY_RUN is on - codes are printed, not texted');
     }

@@ -165,8 +165,12 @@ export class TranscriptionService {
         '-m', this.whisperModel,
         '-f', wav,
         '-t', String(this.whisperThreads),
-        // Hindi, English or both: let it detect rather than guess.
+        // Whatever is spoken — Hindi, English, Telugu, a mix — detect it,
+        // and write the transcript in English (`-tr`: Whisper's translate
+        // task). Without it the text came out in the spoken language, and
+        // often in the wrong script.
         '-l', 'auto',
+        '-tr',
         '--prompt', 'Medical consultation between a doctor and a patient.',
         '-oj', '-of', base,
         '-np',
@@ -200,11 +204,12 @@ export class TranscriptionService {
     );
     form.append('model', 'whisper-1');
     form.append('response_format', 'verbose_json');
-    // No `language`: calls are Hindi, English or both, and Whisper detects
-    // better than a guess would. The prompt only nudges vocabulary.
+    // The prompt only nudges vocabulary. English, as the output is.
     form.append('prompt', 'Medical consultation between a doctor and a patient.');
 
-    const response = await fetch(`${this.baseUrl}/audio/transcriptions`, {
+    // Translations, not transcriptions: the text comes back in English
+    // whatever language the call was in.
+    const response = await fetch(`${this.baseUrl}/audio/translations`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${this.apiKey}` },
       body: form,

@@ -7,6 +7,12 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
+import {
+  decryptNullable,
+  decryptText,
+  encryptNullable,
+  encryptText,
+} from '@/common/crypto/data-cipher';
 import type { CurrentAppUser } from '@/common/auth/app-jwt.guard';
 import { startOfToday } from '@/consultations/consultations.service';
 import {
@@ -558,11 +564,12 @@ export class DoctorPracticeService {
 
     return {
       isSet: true,
-      bankName: account.bankName,
-      accountHolderName: account.accountHolderName,
-      accountNumberMasked: maskAccountNumber(account.accountNumber),
-      routingCode: account.routingCode,
-      upiId: account.upiId,
+      // Encrypted at rest; see `data-cipher.ts`.
+      bankName: decryptText(account.bankName),
+      accountHolderName: decryptText(account.accountHolderName),
+      accountNumberMasked: maskAccountNumber(decryptText(account.accountNumber)),
+      routingCode: decryptText(account.routingCode),
+      upiId: decryptNullable(account.upiId),
     };
   }
 
@@ -722,12 +729,13 @@ export class DoctorPracticeService {
       .findOneAndUpdate(
         { doctorId: doctor._id },
         {
+          // Encrypted at rest; see `data-cipher.ts`.
           $set: {
-            bankName: dto.bankName.trim(),
-            accountHolderName: dto.accountHolderName.trim(),
-            accountNumber: dto.accountNumber.trim(),
-            routingCode: dto.routingCode.trim().toUpperCase(),
-            upiId: upi ? upi : null,
+            bankName: encryptText(dto.bankName.trim()),
+            accountHolderName: encryptText(dto.accountHolderName.trim()),
+            accountNumber: encryptText(dto.accountNumber.trim()),
+            routingCode: encryptText(dto.routingCode.trim().toUpperCase()),
+            upiId: encryptNullable(upi ? upi : null),
           },
         },
         { upsert: true },

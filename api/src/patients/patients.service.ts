@@ -7,6 +7,12 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 
+import {
+  decryptList,
+  decryptNullable,
+  encryptList,
+  encryptNullable,
+} from '@/common/crypto/data-cipher';
 import type { CurrentAppUser } from '@/common/auth/app-jwt.guard';
 import { toDoctorJson } from '@/consultations/consultations.service';
 import {
@@ -478,12 +484,13 @@ export class PatientsService {
   ): Promise<MedicalHistoryJson> {
     const patient = await this.required(user);
 
+    // Encrypted at rest, entry by entry; see `data-cipher.ts`.
     patient.medical_history = {
-      conditions: cleanList(dto.conditions),
-      medications: cleanList(dto.medications),
-      allergies: cleanList(dto.allergies),
-      surgeries: cleanList(dto.surgeries),
-      notes: dto.notes?.trim() ? dto.notes.trim() : null,
+      conditions: encryptList(cleanList(dto.conditions)),
+      medications: encryptList(cleanList(dto.medications)),
+      allergies: encryptList(cleanList(dto.allergies)),
+      surgeries: encryptList(cleanList(dto.surgeries)),
+      notes: encryptNullable(dto.notes?.trim() ? dto.notes.trim() : null),
       updated_at: new Date(),
     };
 
@@ -1038,11 +1045,11 @@ function toMedicalHistoryJson(patient: PatientDoc): MedicalHistoryJson | null {
   if (isEmpty) return null;
 
   return {
-    conditions: history.conditions ?? [],
-    medications: history.medications ?? [],
-    allergies: history.allergies ?? [],
-    surgeries: history.surgeries ?? [],
-    notes: history.notes ?? null,
+    conditions: decryptList(history.conditions),
+    medications: decryptList(history.medications),
+    allergies: decryptList(history.allergies),
+    surgeries: decryptList(history.surgeries),
+    notes: decryptNullable(history.notes),
     updated_at: history.updated_at?.toISOString() ?? null,
   };
 }

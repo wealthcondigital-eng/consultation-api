@@ -11,6 +11,7 @@ import { ApiError } from '../errors.js';
 
 export function issueAccessToken(user) {
   return jwt.sign({ phone: user.phone, role: user.role }, config.jwt.secret, {
+    algorithm: 'HS256',
     subject: user.id,
     expiresIn: `${config.jwt.ttlDays}d`,
     issuer: 'consultation-api',
@@ -19,7 +20,11 @@ export function issueAccessToken(user) {
 
 export function verifyAccessToken(token) {
   try {
-    return jwt.verify(token, config.jwt.secret, { issuer: 'consultation-api' });
+    // Pinned, so a token cannot choose how it is checked.
+    return jwt.verify(token, config.jwt.secret, {
+      issuer: 'consultation-api',
+      algorithms: ['HS256'],
+    });
   } catch (error) {
     throw ApiError.unauthorized(
       error.name === 'TokenExpiredError' ? 'session_expired' : 'session_invalid',

@@ -7,6 +7,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
+import { encryptText } from '@/common/crypto/data-cipher';
 import {
   CallRecording,
   type CallRecordingDoc,
@@ -177,6 +178,8 @@ export class TranscriptWorker implements OnModuleInit, OnModuleDestroy {
             { transcriptStatus: { $in: ['pending', 'unavailable', null] } },
             { transcriptStatus: 'failed', ...underLimit },
             { transcriptStatus: 'processing', updatedAt: { $lt: stale }, ...underLimit },
+            // Made before transcripts were always English: redone once.
+            { transcriptStatus: 'ready', transcriptInEnglish: { $ne: true } },
           ],
         },
         {
@@ -199,9 +202,15 @@ export class TranscriptWorker implements OnModuleInit, OnModuleDestroy {
           {
             $set: {
               transcriptStatus: 'ready',
-              transcriptText: transcript.text,
-              transcriptSegments: transcript.segments,
+              // What was said in a consultation: encrypted at rest, like
+              // the recording itself. See `data-cipher.ts`.
+              transcriptText: encryptText(transcript.text),
+              transcriptSegments: transcript.segments.map((segment) => ({
+                ...segment,
+                text: encryptText(segment.text),
+              })),
               transcriptLanguage: transcript.language,
+              transcriptInEnglish: true,
               transcriptError: null,
               transcribedAt: new Date(),
             },

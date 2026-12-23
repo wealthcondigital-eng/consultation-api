@@ -10,6 +10,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
+import { decryptText } from '@/common/crypto/data-cipher';
 import type { CurrentAppUser } from '@/common/auth/app-jwt.guard';
 import {
   doctorPhotoUrl,
@@ -503,13 +504,13 @@ function transcriptJson(recording: CallRecordingDoc): RecordingJson['transcript'
 
   return {
     status,
-    text: ready ? (recording.transcriptText ?? '') : '',
+    text: ready ? decryptText(recording.transcriptText ?? '') : '',
     language: recording.transcriptLanguage ?? null,
     segments: ready
       ? (recording.transcriptSegments ?? []).map(({ start, end, text }) => ({
           start,
           end,
-          text,
+          text: decryptText(text),
         }))
       : [],
   };

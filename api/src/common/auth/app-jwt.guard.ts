@@ -86,6 +86,8 @@ export class AppJwtGuard implements CanActivate {
       claims = await this.jwt.verifyAsync<AppTokenClaims>(token, {
         secret: this.config.get('appJwt.secret', { infer: true }),
         issuer: this.config.get('appJwt.issuer', { infer: true }),
+        // Pinned, so a token cannot choose how it is checked.
+        algorithms: ['HS256'],
       });
     } catch {
       // One message for expired and malformed alike. The app sends the user
